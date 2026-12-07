@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      GODOT_VERSION: "4.7"
+      GODOT_VERSION: "4.7.2-stable"
       OUTPUT_IMAGE: render.png
     steps:
       - name: Check out project
