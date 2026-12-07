@@ -10,6 +10,15 @@ on:
         required: false
         default: res://node_3d.tscn
         type: string
+      renderer:
+        description: Renderer to use (gl_compatibility uses OpenGL, the others use Vulkan)
+        required: false
+        default: gl_compatibility
+        type: choice
+        options:
+          - gl_compatibility
+          - mobile
+          - forward_plus
       frame:
         description: Frame index to keep (0-based; increase if early frames are still warming up)
         required: false
@@ -48,6 +57,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             xvfb xauth unzip \
             libgl1 libgl1-mesa-dri libglx-mesa0 libegl-mesa0 \
+            libvulkan1 mesa-vulkan-drivers \
             libfontconfig1 libxcursor1 libxinerama1 libxrandr2 libxi6
 
       - name: Install Godot
@@ -66,6 +76,7 @@ jobs:
       - name: Render frame
         env:
           SCENE: ${{ inputs.scene }}
+          RENDERER: ${{ inputs.renderer }}
           FRAME: ${{ inputs.frame }}
           WIDTH: ${{ inputs.width }}
           HEIGHT: ${{ inputs.height }}
@@ -91,16 +102,40 @@ jobs:
           WIDTH=$((10#$WIDTH))
           HEIGHT=$((10#$HEIGHT))
 
+          # Pick the matching driver and force Mesa's software implementation,
+          # since GitHub-hosted runners have no GPU.
+          case "$RENDERER" in
+            gl_compatibility)
+              driver=opengl3
+              export LIBGL_ALWAYS_SOFTWARE=1
+              ;;
+            mobile|forward_plus)
+              driver=vulkan
+              VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+              if [ -z "$VK_ICD_FILENAMES" ]; then
+                echo "Mesa lavapipe Vulkan driver not found" >&2
+                exit 1
+              fi
+              export VK_ICD_FILENAMES
+              ;;
+            *)
+              echo "Unsupported renderer: $RENDERER" >&2
+              exit 1
+              ;;
+          esac
+
+          echo "Renderer: $RENDERER (driver: $driver)"
+
           # Movie Maker requires the output directory to exist and a real
           # renderer, so run under Xvfb instead of --headless. Mesa's
-          # llvmpipe software renderer handles OpenGL on the runner.
+          # llvmpipe/lavapipe drivers handle OpenGL/Vulkan on the runner.
           rm -rf renders
           mkdir -p renders
 
           args=(
             --path .
-            --rendering-method gl_compatibility
-            --rendering-driver opengl3
+            --rendering-method "$RENDERER"
+            --rendering-driver "$driver"
             --render-thread safe
             --resolution "${WIDTH}x${HEIGHT}"
             --write-movie renders/frame.png
@@ -111,7 +146,7 @@ jobs:
             args+=(--scene "$SCENE")
           fi
 
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 300 \
+          timeout 300 \
             xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" \
             godot "${args[@]}" 2>&1 | tee render.log
 
@@ -135,6 +170,7 @@ jobs:
       - name: Add render details to job summary
         env:
           SCENE: ${{ inputs.scene }}
+          RENDERER: ${{ inputs.renderer }}
           FRAME: ${{ inputs.frame }}
           WIDTH: ${{ inputs.width }}
           HEIGHT: ${{ inputs.height }}
@@ -145,6 +181,7 @@ jobs:
             echo "| Setting | Value |"
             echo "| --- | --- |"
             echo "| Scene | \`${SCENE:-<project main scene>}\` |"
+            echo "| Renderer | ${RENDERER} |"
             echo "| Frame | ${FRAME} |"
             echo "| Resolution | ${WIDTH}x${HEIGHT} |"
             echo ""
