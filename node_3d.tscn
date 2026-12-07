@@ -1,0 +1,39 @@
+[gd_scene format=3 uid="uid://b573taklul6fp"]
+
+[ext_resource type="PackedScene" uid="uid://c7gmlsatuyn5v" path="res://hiu.gltf" id="1_a202f"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_noarx"]
+sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+ground_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+
+[sub_resource type="Sky" id="Sky_a0tk4"]
+sky_material = SubResource("ProceduralSkyMaterial_noarx")
+
+[sub_resource type="Environment" id="Environment_r3fl7"]
+background_mode = 2
+sky = SubResource("Sky_a0tk4")
+ambient_light_source = 3
+reflected_light_source = 2
+ssao_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_g7b7a"]
+
+[node name="Node3D" type="Node3D" unique_id=1562644777]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1849581038]
+transform = Transform3D(-0.8660254, -0.43301278, 0.25, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 0, 0)
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1761480066]
+environment = SubResource("Environment_r3fl7")
+
+[node name="blockbench_export" parent="." unique_id=913270755 instance=ExtResource("1_a202f")]
+
+[node name="CSGBox3D" type="CSGBox3D" parent="." unique_id=1383515840]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8454307, 0)
+flip_faces = true
+size = Vector3(10, 5, 100)
+material = SubResource("StandardMaterial3D_g7b7a")
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1722776212]
+transform = Transform3D(-0.7992074, -0.4085964, 0.44081336, -0.22737896, 0.8844253, 0.40754217, -0.5563867, 0.22547889, -0.79974544, 1.6766677, 2.259189, -1.8236159)
