@@ -38,9 +38,6 @@ on:
 permissions:
   contents: read
 
-env:
-  GODOT_VERSION: "4.7.2"
-
 jobs:
   render:
     name: Render with Movie Maker
@@ -51,27 +48,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Install rendering dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            xvfb xauth unzip \
-            libgl1 libgl1-mesa-dri libglx-mesa0 libegl-mesa0 \
-            libvulkan1 mesa-vulkan-drivers \
-            libfontconfig1 libxcursor1 libxinerama1 libxrandr2 libxi6
-
-      - name: Install Godot
-        run: |
-          curl -fsSL -o /tmp/godot.zip \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          sudo install -m 0755 \
-            "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" \
-            /usr/local/bin/godot
-          godot --version
-
-      - name: Import project resources
-        run: godot --headless --path . --import
+      - name: Set up Godot rendering
+        uses: ./.github/actions/setup-godot-render
 
       - name: Render frame
         env:
@@ -146,7 +124,7 @@ jobs:
             args+=(--scene "$SCENE")
           fi
 
-          timeout 300 \
+          timeout 600 \
             xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" \
             godot "${args[@]}" 2>&1 | tee render.log
 

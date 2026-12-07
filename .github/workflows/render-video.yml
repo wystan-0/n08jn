@@ -1,0 +1,269 @@
+name: Render video
+
+# Renders a scene with Godot Movie Maker mode (PNG sequence + WAV audio),
+# encodes it to MP4, and uploads the video as an artifact. Run it from the
+# Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: Scene to render (leave empty to use the project's main scene)
+        required: false
+        default: res://node_3d.tscn
+        type: string
+      renderer:
+        description: Renderer to use (gl_compatibility uses OpenGL, the others use Vulkan)
+        required: false
+        default: gl_compatibility
+        type: choice
+        options:
+          - gl_compatibility
+          - mobile
+          - forward_plus
+      fps:
+        description: Video frame rate
+        required: false
+        default: "30"
+        type: string
+      frames:
+        description: Number of frames to render (duration = frames / fps)
+        required: false
+        default: "90"
+        type: string
+      width:
+        description: Output width in pixels
+        required: false
+        default: "1280"
+        type: string
+      height:
+        description: Output height in pixels
+        required: false
+        default: "720"
+        type: string
+
+# Serialize video renders on the same ref: one runs, the newest waits.
+concurrency:
+  group: render-video-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render video with Movie Maker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Godot rendering
+        uses: ./.github/actions/setup-godot-render
+
+      - name: Set up virtual audio
+        run: |
+          set -euo pipefail
+
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+
+          if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ] || [ ! -w "$XDG_RUNTIME_DIR" ]; then
+            export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
+          fi
+          mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          if [ -z "${PULSE_SERVER:-}" ]; then
+            echo "PULSE_SERVER=unix:${XDG_RUNTIME_DIR}/pulse/native" >> "$GITHUB_ENV"
+          fi
+
+          # GitHub-hosted runners have no sound card. Start a PulseAudio
+          # daemon if one is not already available.
+          if ! pactl info >/dev/null 2>&1; then
+            if ! pulseaudio --start --exit-idle-time=-1 --log-target=file:/tmp/pulseaudio.log; then
+              cat /tmp/pulseaudio.log 2>/dev/null || true
+              exit 1
+            fi
+            for _ in $(seq 1 20); do
+              if pactl info >/dev/null 2>&1; then
+                break
+              fi
+              sleep 0.5
+            done
+          fi
+          cat /tmp/pulseaudio.log 2>/dev/null || true
+          pactl info >/dev/null
+
+          # A null sink gives Godot a real output device and keeps the daemon alive.
+          pactl load-module module-null-sink sink_name=godot_audio
+          pactl set-default-sink godot_audio
+
+          pactl info
+          pactl list short sinks
+
+      - name: Render PNG sequence
+        env:
+          SCENE: ${{ inputs.scene }}
+          RENDERER: ${{ inputs.renderer }}
+          FPS: ${{ inputs.fps }}
+          FRAMES: ${{ inputs.frames }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+        run: |
+          set -euo pipefail
+
+          for value in "$FPS" "$FRAMES" "$WIDTH" "$HEIGHT"; do
+            case "$value" in
+              ''|*[!0-9]*) echo "fps, frames, width, and height must be integers" >&2; exit 1 ;;
+            esac
+          done
+          if [ "$FPS" -le 0 ] || [ "$FRAMES" -le 0 ] \
+            || [ "$WIDTH" -le 0 ] || [ "$HEIGHT" -le 0 ]; then
+            echo "fps, frames, width, and height must be greater than zero" >&2
+            exit 1
+          fi
+
+          # Normalize so inputs like "08" are not treated as octal.
+          FPS=$((10#$FPS))
+          FRAMES=$((10#$FRAMES))
+          WIDTH=$((10#$WIDTH))
+          HEIGHT=$((10#$HEIGHT))
+
+          # Pick the matching driver and force Mesa's software implementation,
+          # since GitHub-hosted runners have no GPU.
+          case "$RENDERER" in
+            gl_compatibility)
+              driver=opengl3
+              export LIBGL_ALWAYS_SOFTWARE=1
+              ;;
+            mobile|forward_plus)
+              driver=vulkan
+              VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+              if [ -z "$VK_ICD_FILENAMES" ]; then
+                echo "Mesa lavapipe Vulkan driver not found" >&2
+                exit 1
+              fi
+              export VK_ICD_FILENAMES
+              ;;
+            *)
+              echo "Unsupported renderer: $RENDERER" >&2
+              exit 1
+              ;;
+          esac
+
+          echo "Renderer: $RENDERER (driver: $driver)"
+          echo "Rendering $FRAMES frames at ${FPS} FPS (${WIDTH}x${HEIGHT})"
+
+          # Movie Maker needs a real renderer, so run under Xvfb instead of
+          # --headless. A .png output path produces a numbered PNG sequence.
+          rm -rf renders
+          mkdir -p renders
+
+          args=(
+            --path .
+            --rendering-method "$RENDERER"
+            --rendering-driver "$driver"
+            --render-thread safe
+            --audio-driver PulseAudio
+            --resolution "${WIDTH}x${HEIGHT}"
+            --write-movie renders/frame.png
+            --fixed-fps "$FPS"
+            --quit-after "$FRAMES"
+          )
+          if [ -n "$SCENE" ]; then
+            args+=(--scene "$SCENE")
+          fi
+
+          timeout 2700 \
+            xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" \
+            godot "${args[@]}" 2>&1 | tee render.log
+
+          frame_count="$(find renders -maxdepth 1 -type f -name 'frame*.png' | wc -l)"
+          if [ "$frame_count" -ne "$FRAMES" ]; then
+            echo "Expected $FRAMES frames, found $frame_count" >&2
+            ls -la renders >&2
+            exit 1
+          fi
+
+          echo "Rendered $frame_count frames"
+          du -sh renders
+
+      - name: Encode MP4
+        env:
+          FPS: ${{ inputs.fps }}
+        run: |
+          set -euo pipefail
+          FPS=$((10#$FPS))
+
+          audio_input=()
+          audio_options=()
+          if [ -s renders/frame.wav ]; then
+            audio_input=(-i renders/frame.wav)
+            audio_options=(-af apad -c:a aac -b:a 192k -shortest)
+            echo "AUDIO=muxed" >> "$GITHUB_ENV"
+            echo "Muxing audio from renders/frame.wav"
+          else
+            echo "AUDIO=not available" >> "$GITHUB_ENV"
+            echo "No Movie Maker WAV found; encoding video only"
+          fi
+
+          # Pad odd dimensions so libx264/yuv420p can encode the video.
+          timeout 900 ffmpeg -y \
+            -framerate "$FPS" \
+            -start_number 0 \
+            -i renders/frame%08d.png \
+            "${audio_input[@]}" \
+            -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" \
+            -c:v libx264 \
+            -preset medium \
+            -crf 18 \
+            -pix_fmt yuv420p \
+            "${audio_options[@]}" \
+            -movflags +faststart \
+            video.mp4
+
+          if [ ! -s video.mp4 ]; then
+            echo "ffmpeg did not produce video.mp4" >&2
+            exit 1
+          fi
+
+          ls -lh video.mp4
+          ffprobe -v error \
+            -show_entries format=duration,size:stream=codec_type,codec_name,width,height,avg_frame_rate \
+            -of default=noprint_wrappers=1 \
+            video.mp4
+
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v7
+        with:
+          path: video.mp4
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Add render details to job summary
+        env:
+          SCENE: ${{ inputs.scene }}
+          RENDERER: ${{ inputs.renderer }}
+          FPS: ${{ inputs.fps }}
+          FRAMES: ${{ inputs.frames }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+        run: |
+          duration="$(awk -v f="$FRAMES" -v r="$FPS" 'BEGIN { printf "%.2f", f / r }')"
+
+          {
+            echo "### Rendered video"
+            echo ""
+            echo "| Setting | Value |"
+            echo "| --- | --- |"
+            echo "| Scene | \`${SCENE:-<project main scene>}\` |"
+            echo "| Renderer | ${RENDERER} |"
+            echo "| Resolution | ${WIDTH}x${HEIGHT} |"
+            echo "| Frame rate | ${FPS} FPS |"
+            echo "| Frames | ${FRAMES} |"
+            echo "| Duration | ${duration} s |"
+            echo "| Audio | ${AUDIO:-unknown} |"
+            echo ""
+            echo "Download \`video.mp4\` from the **video.mp4** artifact on this run."
+          } >> "$GITHUB_STEP_SUMMARY"

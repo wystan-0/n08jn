@@ -1,0 +1,69 @@
+name: Set up Godot rendering
+description: Install Godot, Xvfb, Mesa software drivers, and import project resources.
+
+inputs:
+  godot-version:
+    description: Godot version to install
+    required: false
+    default: "4.7.2"
+  cache-imports:
+    description: Cache imported project resources between runs
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install rendering dependencies
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          xvfb xauth unzip ffmpeg \
+          libgl1 libgl1-mesa-dri libglx-mesa0 libegl-mesa0 \
+          libvulkan1 mesa-vulkan-drivers \
+          libfontconfig1 libxcursor1 libxinerama1 libxrandr2 libxi6
+
+    - name: Restore cached Godot binary
+      id: godot-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/godot-ci
+        key: godot-${{ runner.os }}-${{ runner.arch }}-${{ inputs.godot-version }}-stable
+
+    - name: Download Godot
+      if: steps.godot-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.godot-version }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.cache/godot-ci"
+        curl --retry 3 --retry-delay 2 -fsSL -o /tmp/godot.zip \
+          "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+        unzip -q -o /tmp/godot.zip -d /tmp/godot-download
+        mv "/tmp/godot-download/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/.cache/godot-ci/"
+        chmod +x "$HOME/.cache/godot-ci/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+        rm -rf /tmp/godot-download /tmp/godot.zip
+
+    - name: Install Godot
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.godot-version }}
+      run: |
+        set -euo pipefail
+        sudo install -m 0755 \
+          "$HOME/.cache/godot-ci/Godot_v${GODOT_VERSION}-stable_linux.x86_64" \
+          /usr/local/bin/godot
+        godot --version
+
+    - name: Restore imported resources
+      if: inputs.cache-imports == 'true'
+      uses: actions/cache@v6
+      with:
+        path: .godot/imported
+        key: godot-import-${{ runner.os }}-${{ inputs.godot-version }}-${{ hashFiles('project.godot', '**/*.import', '**/*.gltf', '**/*.glb', '**/*.png', '**/*.svg', '**/*.tscn', '**/*.tres', '**/*.res', '**/*.wav', '**/*.ogg', '**/*.mp3') }}
+
+    - name: Import project resources
+      shell: bash
+      run: godot --headless --path . --import
