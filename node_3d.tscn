@@ -3,13 +3,27 @@
 [ext_resource type="Script" uid="uid://ks4o0dvy0e0j" path="res://node_3d.gd" id="1_noarx"]
 [ext_resource type="Texture2D" uid="uid://16034yy3yvj5" path="res://hiu_0.png" id="2_a0tk4"]
 
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_a0tk4"]
+
+[sub_resource type="Sky" id="Sky_noarx"]
+sky_material = SubResource("ProceduralSkyMaterial_a0tk4")
+
 [sub_resource type="Environment" id="Environment_r3fl7"]
 background_mode = 2
+sky = SubResource("Sky_noarx")
 ambient_light_source = 3
 reflected_light_source = 2
 ssao_enabled = true
-volumetric_fog_enabled = true
-volumetric_fog_albedo = Color(0.0018794938, 0.10459199, 0.2531392, 1)
+ssil_enabled = true
+sdfgi_enabled = true
+glow_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.0024594287, 0.0343929, 0.102978416, 1)
+fog_light_energy = 0.83
+fog_density = 0.2166
+volumetric_fog_density = 0.6525
+volumetric_fog_albedo = Color(0.003635075, 0.15523097, 0.3509209, 1)
+volumetric_fog_emission = Color(1, 1, 1, 1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_no43g"]
 resource_name = "material_0"
@@ -19,7 +33,6 @@ alpha_antialiasing_mode = 0
 cull_mode = 2
 albedo_texture = ExtResource("2_a0tk4")
 texture_filter = 0
-texture_repeat = false
 metadata/_gltf_primary_texture_coord = 0
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_wj6s7"]
@@ -126,6 +139,7 @@ environment = SubResource("Environment_r3fl7")
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1722776212]
 transform = Transform3D(-0.8754644, 0, 0.48328233, 0, 0.9999999, 0, -0.48328233, 0, -0.8754644, 1.6766677, 2.259189, -1.8236159)
+fov = 90.0
 
 [node name="SpotLight3D" type="SpotLight3D" parent="Camera3D" unique_id=284666905]
 
@@ -141,14 +155,14 @@ bones/0/parent = -1
 bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 bones/0/enabled = true
 bones/0/position = Vector3(0, 0, 0)
-bones/0/rotation = Quaternion(0, 0.043491635, 0, 0.99905384)
+bones/0/rotation = Quaternion(0, 0.043619387, 0, 0.99904823)
 bones/0/scale = Vector3(1, 1, 1)
 bones/1/name = "tail_1"
 bones/1/parent = 0
 bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.125)
 bones/1/enabled = true
 bones/1/position = Vector3(0, 0, 1.125)
-bones/1/rotation = Quaternion(0, 0.003446946, 0, 0.99999416)
+bones/1/rotation = Quaternion(0, 0, 0, 1)
 bones/1/scale = Vector3(1, 1, 1)
 bones/2/name = "tail_2"
 bones/2/parent = 1
@@ -176,7 +190,7 @@ bones/5/parent = 4
 bones/5/rest = Transform3D(1, 0, 0, 0, 0.99904823, -0.04361939, 0, 0.04361939, 0.99904823, 0, -0.019960938, -0.013474895)
 bones/5/enabled = true
 bones/5/position = Vector3(0, -0.019960938, -0.013474895)
-bones/5/rotation = Quaternion(0.043906968, 0, 0, 0.9990356)
+bones/5/rotation = Quaternion(0.043619387, 0, 0, 0.9990483)
 bones/5/scale = Vector3(1, 1, 1)
 bones/6/name = "lower _teeth"
 bones/6/parent = 5

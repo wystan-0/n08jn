@@ -16,7 +16,4 @@ func _physics_process(delta: float) -> void:
 	await get_tree().create_timer(3).timeout
 	nark.modulate.a = 0
 	var tw := create_tween()
-	tw.tween_property(shark, "position:z", -15, 10)
-	await tw.finished
-	nark.modulate.a = 255
-	return
+	tw.tween_property(shark, "position:z", -15, 20)
