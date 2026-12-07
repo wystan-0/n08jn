@@ -1,0 +1,152 @@
+name: Render image
+
+# Renders a single frame from a Godot scene with Movie Maker mode and uploads
+# it as a PNG artifact. Run it from the Actions tab ("Run workflow").
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: Scene to render (leave empty to use the project's main scene)
+        required: false
+        default: res://node_3d.tscn
+        type: string
+      frame:
+        description: Frame index to keep (0-based; increase if early frames are still warming up)
+        required: false
+        default: "2"
+        type: string
+      width:
+        description: Output width in pixels
+        required: false
+        default: "1920"
+        type: string
+      height:
+        description: Output height in pixels
+        required: false
+        default: "1080"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  render:
+    name: Render with Movie Maker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth unzip \
+            libgl1 libgl1-mesa-dri libglx-mesa0 libegl-mesa0 \
+            libfontconfig1 libxcursor1 libxinerama1 libxrandr2 libxi6
+
+      - name: Install Godot
+        run: |
+          curl -fsSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install -m 0755 \
+            "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" \
+            /usr/local/bin/godot
+          godot --version
+
+      - name: Import project resources
+        run: godot --headless --path . --import
+
+      - name: Render frame
+        env:
+          SCENE: ${{ inputs.scene }}
+          FRAME: ${{ inputs.frame }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+        run: |
+          set -euo pipefail
+
+          case "$FRAME" in
+            ''|*[!0-9]*) echo "frame must be a non-negative integer" >&2; exit 1 ;;
+          esac
+          case "$WIDTH" in
+            ''|*[!0-9]*) echo "width must be a positive integer" >&2; exit 1 ;;
+          esac
+          case "$HEIGHT" in
+            ''|*[!0-9]*) echo "height must be a positive integer" >&2; exit 1 ;;
+          esac
+          if [ "$WIDTH" -le 0 ] || [ "$HEIGHT" -le 0 ]; then
+            echo "width and height must be greater than zero" >&2
+            exit 1
+          fi
+
+          # Normalize so inputs like "08" are not treated as octal.
+          FRAME=$((10#$FRAME))
+          WIDTH=$((10#$WIDTH))
+          HEIGHT=$((10#$HEIGHT))
+
+          # Movie Maker requires the output directory to exist and a real
+          # renderer, so run under Xvfb instead of --headless. Mesa's
+          # llvmpipe software renderer handles OpenGL on the runner.
+          rm -rf renders
+          mkdir -p renders
+
+          args=(
+            --path .
+            --rendering-method gl_compatibility
+            --rendering-driver opengl3
+            --render-thread safe
+            --resolution "${WIDTH}x${HEIGHT}"
+            --write-movie renders/frame.png
+            --fixed-fps 30
+            --quit-after "$((FRAME + 1))"
+          )
+          if [ -n "$SCENE" ]; then
+            args+=(--scene "$SCENE")
+          fi
+
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 300 \
+            xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" \
+            godot "${args[@]}" 2>&1 | tee render.log
+
+          rendered="$(printf 'renders/frame%08d.png' "$FRAME")"
+          if [ ! -f "$rendered" ]; then
+            echo "Expected frame was not written: $rendered" >&2
+            ls -la renders >&2
+            exit 1
+          fi
+
+          cp "$rendered" render.png
+          file render.png
+
+      - name: Upload rendered image
+        uses: actions/upload-artifact@v7
+        with:
+          path: render.png
+          archive: false
+          if-no-files-found: error
+
+      - name: Add render details to job summary
+        env:
+          SCENE: ${{ inputs.scene }}
+          FRAME: ${{ inputs.frame }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+        run: |
+          {
+            echo "### Rendered image"
+            echo ""
+            echo "| Setting | Value |"
+            echo "| --- | --- |"
+            echo "| Scene | \`${SCENE:-<project main scene>}\` |"
+            echo "| Frame | ${FRAME} |"
+            echo "| Resolution | ${WIDTH}x${HEIGHT} |"
+            echo ""
+            echo "Download \`render.png\` from the **render.png** artifact on this run."
+          } >> "$GITHUB_STEP_SUMMARY"
