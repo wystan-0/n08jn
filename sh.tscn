@@ -1,0 +1,87 @@
+[gd_scene format=3 uid="uid://d4jc1xihoklsc"]
+
+[ext_resource type="Shader" uid="uid://bya838x3jhsii" path="res://new_shader.gdshader" id="1_pkow5"]
+[ext_resource type="Script" uid="uid://dufxa6m6cld4s" path="res://sh.gd" id="1_xmfd3"]
+[ext_resource type="PackedScene" uid="uid://c7gmlsatuyn5v" path="res://hiu.gltf" id="2_xmfd3"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_jv40n"]
+sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+ground_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+
+[sub_resource type="Sky" id="Sky_uumcr"]
+sky_material = SubResource("ProceduralSkyMaterial_jv40n")
+
+[sub_resource type="Environment" id="Environment_adqdc"]
+background_mode = 2
+sky = SubResource("Sky_uumcr")
+fog_enabled = true
+fog_light_color = Color(0.03748767, 0.043852635, 0.10295265, 1)
+fog_density = 0.05
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_6qx4q"]
+render_priority = 0
+shader = ExtResource("1_pkow5")
+shader_parameter/warna = 1
+shader_parameter/buka = 0.0
+shader_parameter/rusak = 0.0
+shader_parameter/jumlah_piksel = Vector2(52, 74)
+shader_parameter/fps_gerak = 12.0
+shader_parameter/benih = 0.0
+
+[sub_resource type="QuadMesh" id="QuadMesh_g7b7a"]
+material = SubResource("ShaderMaterial_6qx4q")
+size = Vector2(10, 10)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_xmfd3"]
+frequency = 0.0248
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_jv40n"]
+noise = SubResource("FastNoiseLite_xmfd3")
+seamless = true
+in_3d_space = true
+as_normal_map = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xmfd3"]
+albedo_color = Color(0.12463973, 0.10985821, 0.03918613, 1)
+normal_enabled = true
+normal_texture = SubResource("NoiseTexture2D_jv40n")
+
+[sub_resource type="QuadMesh" id="QuadMesh_gyc6d"]
+material = SubResource("StandardMaterial3D_xmfd3")
+size = Vector2(100000, 10000)
+
+[node name="sh" type="Node3D" unique_id=1058690496]
+script = ExtResource("1_xmfd3")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=473024044]
+environment = SubResource("Environment_adqdc")
+
+[node name="portal" type="MeshInstance3D" parent="." unique_id=118433187]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.217446, -1.8622799)
+mesh = SubResource("QuadMesh_g7b7a")
+
+[node name="blockbench_export" parent="." unique_id=1375112951 instance=ExtResource("2_xmfd3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.869, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=562200192]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0)
+mesh = SubResource("QuadMesh_gyc6d")
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1714517331]
+transform = Transform3D(-0.9077775, -0.16389298, -0.3861077, 0, 0.92050487, -0.39073113, 0.4194521, -0.35469693, -0.8356136, -2.882, 0.1, -13.137)
+fov = 90.0
+
+[node name="SpotLight3D" type="SpotLight3D" parent="Camera3D" unique_id=431492342]
+light_color = Color(1, 0, 0, 1)
+spot_range = 10.0
+
+[node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=1226426928]
+follow_viewport_enabled = true
+
+[node name="ColorRect" type="ColorRect" parent="CanvasLayer" unique_id=638453953]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(1, 0, 1, 1)
