@@ -1,5 +1,3 @@
-# jrkrk
-
 **This is not a game.** It is a Godot 4.7 animation project: short 3D scenes are
 built in Godot and rendered to PNG/MP4 with Godot's Movie Maker mode, usually
 from GitHub Actions. There is no gameplay, UI, save system, or export preset.
