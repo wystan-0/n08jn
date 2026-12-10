@@ -4,20 +4,6 @@
 built in Godot and rendered to PNG/MP4 with Godot's Movie Maker mode, usually
 from GitHub Actions. There is no gameplay, UI, save system, or export preset.
 
-## What is here
-
-| Path | Purpose |
-| --- | --- |
-| `node_3d.tscn` / `node_3d.gd` | Main scene: shark swim clip |
-| `por.tscn` / `por.gd` | Human character + portal-shader experiment |
-| `sh.tscn` / `sh.gd` | Shark + portal variant |
-| `hiu.gltf`, `human.gltf` | Blockbench model exports |
-| `new_shader.gdshader` | Pixel/tear portal shader |
-| `.github/workflows/render-*.yml` | The actual "build": render and encode |
-
-The scenes are experiments and may be unfinished. `node_3d.tscn` is the
-project's main scene.
-
 ## AI assistance
 
 This is an AI-assisted project: the scripting, workflows, and documentation
