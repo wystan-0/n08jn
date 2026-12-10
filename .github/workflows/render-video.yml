@@ -26,22 +26,23 @@ on:
         default: "30"
         type: string
       frames:
-        description: Number of frames to render (duration = frames / fps)
+        description: Maximum frames to render (safety cap; the scene may quit earlier with get_tree().quit())
         required: false
         default: "90"
         type: string
       width:
         description: Output width in pixels
         required: false
-        default: "1280"
+        default: "1080"
         type: string
       height:
         description: Output height in pixels
         required: false
-        default: "720"
+        default: "1920"
         type: string
 
-# Serialize video renders on the same ref: one runs, the newest waits.
+# Serialize video renders on the same ref. At most one render runs and one
+# waits; a newer dispatch replaces the older waiting run.
 concurrency:
   group: render-video-${{ github.ref }}
   cancel-in-progress: false
@@ -113,7 +114,7 @@ jobs:
           esac
 
           echo "Renderer: $RENDERER (driver: $driver)"
-          echo "Rendering $FRAMES frames at ${FPS} FPS (${WIDTH}x${HEIGHT})"
+          echo "Rendering up to $FRAMES frames at ${FPS} FPS (${WIDTH}x${HEIGHT})"
 
           # Movie Maker needs a real renderer, so run under Xvfb instead of
           # --headless. A .png output path produces a numbered PNG sequence
@@ -140,13 +141,24 @@ jobs:
             godot "${args[@]}" 2>&1 | tee render.log
 
           frame_count="$(find renders -maxdepth 1 -type f -name 'frame*.png' | wc -l)"
-          if [ "$frame_count" -ne "$FRAMES" ]; then
-            echo "Expected $FRAMES frames, found $frame_count" >&2
+          # A scene may quit before the --quit-after cap; that is a valid render.
+          # The cap still protects against a scene that never quits on its own.
+          if [ "$frame_count" -lt 1 ] || [ "$frame_count" -gt "$FRAMES" ]; then
+            echo "Expected 1..$FRAMES frames, found $frame_count" >&2
             ls -la renders >&2
             exit 1
           fi
 
-          echo "Rendered $frame_count frames"
+          # Godot exits 0 even when GDScript or shaders report errors, which can
+          # silently produce a broken video. Generic "ERROR:" is not matched
+          # because drivers can log benign errors under Xvfb.
+          if grep -nE '(SCRIPT ERROR|SHADER ERROR|USER ERROR)' render.log; then
+            echo "Godot reported script or shader errors; see render.log" >&2
+            exit 1
+          fi
+
+          echo "FRAME_COUNT=$frame_count" >> "$GITHUB_ENV"
+          echo "Rendered $frame_count frames (cap $FRAMES)"
           du -sh renders
 
       - name: Encode MP4
@@ -155,6 +167,7 @@ jobs:
         run: |
           set -euo pipefail
           FPS=$((10#$FPS))
+          FRAME_COUNT=$((10#$FRAME_COUNT))
 
           # Movie Maker writes renders/frame.wav with the scene's audio mix.
           # It exists even when the scene is silent; in that case the muxed
@@ -197,12 +210,36 @@ jobs:
             -of default=noprint_wrappers=1 \
             video.mp4
 
+          # Catch a video that was trimmed or desynced silently. Use the actual
+          # rendered frame count so an early scene quit is still valid. Allow up
+          # to two frames of slack for encoder and audio padding rounding.
+          actual_duration="$(ffprobe -v error \
+            -show_entries format=duration \
+            -of default=noprint_wrappers=1:nokey=1 \
+            video.mp4)"
+          expected_duration="$(awk -v f="$FRAME_COUNT" -v r="$FPS" 'BEGIN { printf "%.3f", f / r }')"
+          tolerance="$(awk -v r="$FPS" 'BEGIN { printf "%.3f", 2 / r }')"
+          if ! awk -v a="$actual_duration" -v e="$expected_duration" -v t="$tolerance" \
+            'BEGIN { d = a - e; if (d < 0) d = -d; exit (d > t) }'; then
+            echo "Encoded duration ${actual_duration}s differs from expected ${expected_duration}s (±${tolerance}s)" >&2
+            exit 1
+          fi
+
       - name: Upload rendered video
         uses: actions/upload-artifact@v7
         with:
           path: video.mp4
           archive: false
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload render log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-log
+          path: render.log
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Add render details to job summary
@@ -214,7 +251,7 @@ jobs:
           WIDTH: ${{ inputs.width }}
           HEIGHT: ${{ inputs.height }}
         run: |
-          duration="$(awk -v f="$FRAMES" -v r="$FPS" 'BEGIN { printf "%.2f", f / r }')"
+          duration="$(awk -v f="$FRAME_COUNT" -v r="$FPS" 'BEGIN { printf "%.2f", f / r }')"
 
           {
             echo "### Rendered video"
@@ -225,7 +262,7 @@ jobs:
             echo "| Renderer | ${RENDERER} |"
             echo "| Resolution | ${WIDTH}x${HEIGHT} |"
             echo "| Frame rate | ${FPS} FPS |"
-            echo "| Frames | ${FRAMES} |"
+            echo "| Frames | ${FRAME_COUNT} (cap ${FRAMES}) |"
             echo "| Duration | ${duration} s |"
             echo "| Audio | ${AUDIO:-unknown} |"
             echo ""

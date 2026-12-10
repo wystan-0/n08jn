@@ -1,0 +1,54 @@
+# Non-Commercial Use License
+
+Copyright (c) 2026 The jrkrk authors
+
+This license applies to the original source code, scenes, shaders, models,
+textures, and other files in this repository (the "Work"), unless a file states
+otherwise.
+
+## Grant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+the Work, to use, copy, modify, merge, publish, distribute, and share the Work,
+subject to the conditions below.
+
+## Conditions
+
+1. **Non-commercial use only.** You may not use the Work, in whole or in part,
+   for any commercial purpose. "Commercial purpose" means any use primarily
+   intended for or directed toward commercial advantage or monetary
+   compensation. This includes selling the Work or a derivative, including it in
+   a product or service offered for sale, or using it in advertising or
+   promotion for a commercial product or service. Personal, educational, and
+   non-profit use is permitted.
+
+2. **Rendered output is covered too.** Videos, images, and other output
+   rendered from the Work are derivatives and are subject to the same
+   non-commercial restriction.
+
+3. **Keep this license with redistributions.** If you distribute the Work or a
+   derivative, you must include a copy of this license and keep the
+   non-commercial restriction intact.
+
+4. **No commercial sublicensing.** You may not grant anyone else permission to
+   use the Work for a commercial purpose.
+
+5. **Third-party material is excluded.** This license does not apply to
+   third-party files or intellectual property included in or referenced by the
+   repository. For example, `icon.svg` is the Godot Engine logo by Andrea
+   Calabró, licensed under CC BY 4.0. Third-party characters, trademarks, and
+   models remain the property of their respective owners.
+
+6. **No warranty.** THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+   EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN
+   NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+   DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR
+   OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE WORK OR THE USE
+   OR OTHER DEALINGS IN THE WORK.
+
+## Commercial licensing
+
+For commercial use, contact the repository owner to obtain a separate license.
+
+All rights not expressly granted by this license are reserved.
